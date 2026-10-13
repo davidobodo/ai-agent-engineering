@@ -1,0 +1,24 @@
+{
+	"name": "Artificial-Intelligence",
+	"version": "1.0.0",
+	"description": "",
+	"main": "index.js",
+	"type": "module",
+	"scripts": {
+		"dev": "tsx src/index.ts",
+		"typecheck": "tsc --noEmit"
+	},
+	"keywords": [],
+	"author": "",
+	"license": "ISC",
+	"packageManager": "pnpm@10.32.1",
+	"dependencies": {
+		"dotenv": "^18.0.5",
+		"openai": "^7.28.0"
+	},
+	"devDependencies": {
+		"@types/node": "^26.6.4",
+		"tsx": "^4.23.15",
+		"typescript": "^7.0.2"
+	}
+}
