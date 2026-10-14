@@ -34,23 +34,39 @@ async function main(): Promise<void> {
 	console.log("\nWaiting for the model...");
 
 	const startedAt = performance.now();
+	let firstTextAt: number | undefined;
 
-	const response = await client.responses.create({
+	const stream = await client.responses.create({
 		model,
 		input: question,
+		stream: true,
 	});
 
-	const elapsedSeconds = (performance.now() - startedAt) / 1000;
+	let completed = false;
 
-	console.log("\nAnswer:");
-	console.log(response.output_text || "(No text was returned.)");
+	for await (const event of stream) {
+		if (event.type === "response.output_text.delta") {
+			if (firstTextAt === undefined && event.delta.length > 0) {
+				firstTextAt = performance.now();
+			}
+			process.stdout.write(event.delta);
+		} else if (event.type === "response.completed") {
+			const completedAt = performance.now();
+			completed = true;
 
-	console.log(`\nRequest duration: ${elapsedSeconds.toFixed(2)} seconds`);
+			console.log("\n\nResponse complete.");
+			console.log("Token usage:", event.response.usage);
+		} else if (event.type === "response.failed") {
+			throw new Error(event.response.error?.message ?? "The response failed");
+		} else if (event.type === "response.incomplete") {
+			throw new Error("The response ended before it was complete");
+		} else if (event.type === "error") {
+			throw new Error(event.message);
+		}
+	}
 
-	if (response.usage) {
-		console.log(`Input tokens: ${response.usage.input_tokens}`);
-		console.log(`Output tokens: ${response.usage.output_tokens}`);
-		console.log(`Total tokens: ${response.usage.total_tokens}`);
+	if (!completed) {
+		throw new Error("The stream ended without a completed response");
 	}
 }
 
