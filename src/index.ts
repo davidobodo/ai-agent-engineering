@@ -52,7 +52,18 @@ async function main(): Promise<void> {
 			process.stdout.write(event.delta);
 		} else if (event.type === "response.completed") {
 			const completedAt = performance.now();
+
+			console.log("\n");
 			completed = true;
+
+			if (firstTextAt !== undefined) {
+				const firstTextSeconds = (firstTextAt - startedAt) / 1000;
+
+				console.log(`Time to first text: ${firstTextSeconds.toFixed(2)} seconds`);
+			}
+
+			const totalSeconds = (completedAt - startedAt) / 1000;
+			console.log(`Total response time: ${totalSeconds.toFixed(2)} seconds`);
 
 			console.log("\n\nResponse complete.");
 			console.log("Token usage:", event.response.usage);
