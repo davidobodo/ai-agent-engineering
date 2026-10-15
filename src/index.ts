@@ -3,33 +3,7 @@ import OpenAI from "openai";
 import { createInterface } from "node:readline/promises";
 import { stdin, stdout } from "node:process";
 
-async function main(): Promise<void> {
-	const apiKey = process.env.OPENAI_API_KEY?.trim();
-	const model = process.env.OPENAI_MODEL?.trim();
-
-	if (!apiKey || !model) {
-		throw new Error("Set APIKEY and MODEL in .env file");
-	}
-
-	const terminal = createInterface({
-		input: stdin,
-		output: stdout,
-	});
-
-	let question: string = "";
-
-	try {
-		question = (await terminal.question("Your question: ")).trim();
-	} catch (e) {
-	} finally {
-		terminal.close();
-	}
-
-	if (!question) {
-		console.log("Please enter a question.");
-		return;
-	}
-
+async function execModelRequest({ apiKey, model, question }: { apiKey?: string; model?: string; question: string }) {
 	const client = new OpenAI({ apiKey });
 	console.log("\nWaiting for the model...");
 
@@ -53,20 +27,20 @@ async function main(): Promise<void> {
 		} else if (event.type === "response.completed") {
 			const completedAt = performance.now();
 
-			console.log("\n");
+			console.log("\n\n--- Measurements ---");
 			completed = true;
 
 			if (firstTextAt !== undefined) {
 				const firstTextSeconds = (firstTextAt - startedAt) / 1000;
 
-				console.log(`Time to first text: ${firstTextSeconds.toFixed(2)} seconds`);
+				// console.log(`Time to first text: ${firstTextSeconds.toFixed(2)} seconds`);
 			}
 
 			const totalSeconds = (completedAt - startedAt) / 1000;
-			console.log(`Total response time: ${totalSeconds.toFixed(2)} seconds`);
+			// console.log(`Total response time: ${totalSeconds.toFixed(2)} seconds`);
 
-			console.log("\n\nResponse complete.");
-			console.log("Token usage:", event.response.usage);
+			// console.log("\n\nResponse complete.");
+			// console.log("Token usage:", event.response.usage);
 		} else if (event.type === "response.failed") {
 			throw new Error(event.response.error?.message ?? "The response failed");
 		} else if (event.type === "response.incomplete") {
@@ -79,6 +53,56 @@ async function main(): Promise<void> {
 	if (!completed) {
 		throw new Error("The stream ended without a completed response");
 	}
+}
+
+async function main(): Promise<void> {
+	const apiKey = process.env.OPENAI_API_KEY?.trim();
+	const model = process.env.OPENAI_MODEL?.trim();
+
+	if (!apiKey || !model) {
+		throw new Error("Set APIKEY and MODEL in .env file");
+	}
+
+	const terminal = createInterface({
+		input: stdin,
+		output: stdout,
+	});
+
+	try {
+		while (true) {
+			const question = (await terminal.question("\nYou: ")).trim();
+
+			if (question.toLowerCase() === "exit") {
+				break;
+			}
+
+			if (!question) {
+				continue;
+			}
+
+			await execModelRequest({
+				apiKey,
+				model,
+				question,
+			});
+		}
+	} finally {
+		terminal.close();
+	}
+
+	// let question: string = "";
+
+	// try {
+	// 	question = (await terminal.question("Your question: ")).trim();
+	// } catch (e) {
+	// } finally {
+	// 	terminal.close();
+	// }
+
+	// if (!question) {
+	// 	console.log("Please enter a question.");
+	// 	return;
+	// }
 }
 
 main().catch((error: unknown) => {
