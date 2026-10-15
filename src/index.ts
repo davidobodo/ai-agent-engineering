@@ -3,16 +3,28 @@ import OpenAI from "openai";
 import { createInterface } from "node:readline/promises";
 import { stdin, stdout } from "node:process";
 
-async function execModelRequest({ apiKey, model, question }: { apiKey?: string; model?: string; question: string }) {
+async function execModelRequest({
+	apiKey,
+	model,
+	assistantAnswer,
+	history,
+	userMessage,
+}: {
+	apiKey?: string;
+	model?: string;
+	assistantAnswer: string;
+	history: ChatMessage[];
+	userMessage: ChatMessage;
+}) {
 	const client = new OpenAI({ apiKey });
 	console.log("\nWaiting for the model...");
 
-	const startedAt = performance.now();
-	let firstTextAt: number | undefined;
+	// const startedAt = performance.now();
+	// let firstTextAt: number | undefined;
 
 	const stream = await client.responses.create({
 		model,
-		input: question,
+		input: [...history, userMessage],
 		stream: true,
 	});
 
@@ -20,23 +32,24 @@ async function execModelRequest({ apiKey, model, question }: { apiKey?: string; 
 
 	for await (const event of stream) {
 		if (event.type === "response.output_text.delta") {
-			if (firstTextAt === undefined && event.delta.length > 0) {
-				firstTextAt = performance.now();
-			}
+			// if (firstTextAt === undefined && event.delta.length > 0) {
+			// 	firstTextAt = performance.now();
+			// }
+			assistantAnswer += event.delta;
 			process.stdout.write(event.delta);
 		} else if (event.type === "response.completed") {
-			const completedAt = performance.now();
+			// const completedAt = performance.now();
 
-			console.log("\n\n--- Measurements ---");
+			// console.log("\n\n--- Measurements ---");
 			completed = true;
 
-			if (firstTextAt !== undefined) {
-				const firstTextSeconds = (firstTextAt - startedAt) / 1000;
+			// if (firstTextAt !== undefined) {
+			// 	const firstTextSeconds = (firstTextAt - startedAt) / 1000;
 
-				// console.log(`Time to first text: ${firstTextSeconds.toFixed(2)} seconds`);
-			}
+			// 	// console.log(`Time to first text: ${firstTextSeconds.toFixed(2)} seconds`);
+			// }
 
-			const totalSeconds = (completedAt - startedAt) / 1000;
+			// const totalSeconds = (completedAt - startedAt) / 1000;
 			// console.log(`Total response time: ${totalSeconds.toFixed(2)} seconds`);
 
 			// console.log("\n\nResponse complete.");
@@ -53,7 +66,17 @@ async function execModelRequest({ apiKey, model, question }: { apiKey?: string; 
 	if (!completed) {
 		throw new Error("The stream ended without a completed response");
 	}
+
+	history.push(userMessage, {
+		role: "assistant",
+		content: assistantAnswer,
+	});
 }
+
+type ChatMessage = {
+	role: "user" | "assistant";
+	content: string;
+};
 
 async function main(): Promise<void> {
 	const apiKey = process.env.OPENAI_API_KEY?.trim();
@@ -63,6 +86,7 @@ async function main(): Promise<void> {
 		throw new Error("Set APIKEY and MODEL in .env file");
 	}
 
+	const history: ChatMessage[] = [];
 	const terminal = createInterface({
 		input: stdin,
 		output: stdout,
@@ -70,20 +94,87 @@ async function main(): Promise<void> {
 
 	try {
 		while (true) {
+			process.stdout.write("\n\n");
+
 			const question = (await terminal.question("\nYou: ")).trim();
 
 			if (question.toLowerCase() === "exit") {
 				break;
 			}
 
+			const userMessage: ChatMessage = {
+				role: "user",
+				content: question,
+			};
+
+			let assistantAnswer = "";
+
 			if (!question) {
 				continue;
 			}
 
-			await execModelRequest({
-				apiKey,
+			// await execModelRequest({
+			// 	apiKey,
+			// 	model,
+			// 	assistantAnswer,
+			// 	history,
+			// 	userMessage,
+			// });
+
+			const client = new OpenAI({ apiKey });
+			console.log("\nWaiting for the model...");
+
+			// const startedAt = performance.now();
+			// let firstTextAt: number | undefined;
+
+			const stream = await client.responses.create({
 				model,
-				question,
+				input: [...history, userMessage],
+				stream: true,
+			});
+
+			let completed = false;
+
+			for await (const event of stream) {
+				if (event.type === "response.output_text.delta") {
+					// if (firstTextAt === undefined && event.delta.length > 0) {
+					// 	firstTextAt = performance.now();
+					// }
+					assistantAnswer += event.delta;
+					process.stdout.write(event.delta);
+				} else if (event.type === "response.completed") {
+					// const completedAt = performance.now();
+
+					// console.log("\n\n--- Measurements ---");
+					completed = true;
+
+					// if (firstTextAt !== undefined) {
+					// 	const firstTextSeconds = (firstTextAt - startedAt) / 1000;
+
+					// 	// console.log(`Time to first text: ${firstTextSeconds.toFixed(2)} seconds`);
+					// }
+
+					// const totalSeconds = (completedAt - startedAt) / 1000;
+					// console.log(`Total response time: ${totalSeconds.toFixed(2)} seconds`);
+
+					// console.log("\n\nResponse complete.");
+					// console.log("Token usage:", event.response.usage);
+				} else if (event.type === "response.failed") {
+					throw new Error(event.response.error?.message ?? "The response failed");
+				} else if (event.type === "response.incomplete") {
+					throw new Error("The response ended before it was complete");
+				} else if (event.type === "error") {
+					throw new Error(event.message);
+				}
+			}
+
+			if (!completed) {
+				throw new Error("The stream ended without a completed response");
+			}
+
+			history.push(userMessage, {
+				role: "assistant",
+				content: assistantAnswer,
 			});
 		}
 	} finally {
