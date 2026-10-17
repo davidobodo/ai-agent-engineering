@@ -78,6 +78,16 @@ type ChatMessage = {
 	content: string;
 };
 
+const tutorInstructions = `
+You are a TypeScript tutor helping a React developer learn AI engineering.
+
+Explain concepts in plain language.
+Use examples connected to JavaScript, TypeScript, and React.
+When asked for implementation help, explain the approach first.
+Provide complete code only when the user explicitly asks for it.
+If a question is ambiguous, ask a focused clarifying question.
+If you are uncertain, say so.
+`;
 async function main(): Promise<void> {
 	const apiKey = process.env.OPENAI_API_KEY?.trim();
 	const model = process.env.OPENAI_MODEL?.trim();
@@ -131,6 +141,8 @@ async function main(): Promise<void> {
 				model,
 				input: [...history, userMessage],
 				stream: true,
+				instructions: tutorInstructions,
+				max_output_tokens: 800,
 			});
 
 			let completed = false;
