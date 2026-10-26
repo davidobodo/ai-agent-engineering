@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from "react";
+import { readTutorStream } from "./readTutorStream";
 
 type ChatMessage = {
 	role: "user" | "assistant";
@@ -20,17 +21,21 @@ export default function App() {
 			return;
 		}
 
+		const previousMessages = messages;
+
 		const userMessage: ChatMessage = {
 			role: "user",
 			content: question,
 		};
 
-		const requestMessages = [...messages, userMessage];
+		const requestMessages = [...previousMessages, userMessage];
 
 		setMessages(requestMessages);
 		setInput("");
 		setError("");
 		setIsLoading(true);
+
+		let receivedText = false;
 
 		try {
 			const response = await fetch("/api/chat", {
@@ -43,29 +48,60 @@ export default function App() {
 				}),
 			});
 
-			const data = await response.json();
+			// const data = await response.json();
 
 			if (!response.ok) {
-				throw new Error(data.error ?? "Unable to get a response.");
+				const data = await response.json().catch(() => null);
+				throw new Error(typeof data?.error === "string" ? data.error : "Unable to get a response.");
 			}
 
-			if (typeof data.answer !== "string" || !data.answer.trim()) {
-				throw new Error("The server returned an invalid answer.");
+			// Create one empty assistant message.
+
+			const assistantIndex = requestMessages.length;
+
+			setMessages([...requestMessages, { role: "assistant", content: "" }]);
+
+			await readTutorStream(response, (text) => {
+				if (text.length > 0) {
+					receivedText = true;
+				}
+
+				// Append each chunk to that same message
+				setMessages((currMessage) => {
+					return currMessage.map((message, index) =>
+						index === assistantIndex
+							? {
+									...message,
+									content: message.content + text,
+								}
+							: message,
+					);
+				});
+			});
+
+			if (!receivedText) {
+				throw new Error("The tutor returned no text.");
 			}
 
-			setMessages([
-				...requestMessages,
-				{
-					role: "assistant",
-					content: data.answer,
-				},
-			]);
+			// if (typeof data.answer !== "string" || !data.answer.trim()) {
+			// 	throw new Error("The server returned an invalid answer.");
+			// }
+
+			// setMessages([
+			// 	...requestMessages,
+			// 	{
+			// 		role: "assistant",
+			// 		content: data.answer,
+			// 	},
+			// ]);
 		} catch (error: unknown) {
-			// Restore the previous conversation and question for retry.
-			setMessages(messages);
+			// Remove the failed exchange so partial text isn't reused as history
+			setMessages(previousMessages);
 			setInput(question);
 
-			setError(error instanceof Error ? error.message : "Something went wrong.");
+			const message = error instanceof Error ? error.message : "Something went wrong.";
+
+			setError(receivedText ? `The partial answeer was discarded. ${message}` : message);
 		} finally {
 			setIsLoading(false);
 		}

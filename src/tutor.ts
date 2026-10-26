@@ -48,8 +48,21 @@ async function askTutor(messages: ChatMessage[]) {
 	};
 }
 
+async function streamTutor(messages: ChatMessage[], signal: AbortSignal) {
+	return client.responses.create(
+		{
+			model: model!,
+			instructions: tutorInstructions,
+			input: messages,
+			stream: true,
+			max_output_tokens: 800,
+		},
+		{ signal },
+	);
+}
+
 // ---------------------------------------------------------
 // EXPORTS
 // ---------------------------------------------------------
-export { askTutor };
+export { askTutor, streamTutor };
 export type { ChatMessage };
